@@ -14,6 +14,12 @@ export function tideAt(minutesIntoDay) {
   return { ...TIDES[idx], index: idx, into, next: TIDES[(idx + 1) % TIDES.length] };
 }
 
+// SLACK WATER — the last fifth of every tide phase, when the river pauses to
+// turn. Bites come faster and a slack-stamped catch is worth a quarter more;
+// the dial names it, so the best casts of the day are a readable appointment.
+export const SLACK_FROM = 0.8;
+export const isSlack = (tide) => tide.into >= SLACK_FROM;
+
 export function clockLabel(hourFloat) {
   const h = Math.floor(hourFloat) % 24;
   const m = Math.floor((hourFloat - Math.floor(hourFloat)) * 60);
@@ -30,6 +36,9 @@ export function biteWeight(species, ctx) {
   w *= species.bait.includes(ctx.bait) ? 2.8 : 0.35;
   if (ctx.bait === 'glow' && ctx.daypart === 'night') w *= 1.8;
   if (ctx.bait === 'royal' && species.rarity >= 3) w *= 2.4;
+  if (ctx.bait === 'blood' && (ctx.daypart === 'dawn' || ctx.daypart === 'dusk')) w *= 1.7;
+  if (ctx.bait === 'crab' && (ctx.spot === 'estuary' || ctx.spot === 'harbour' || ctx.spot === 'deep') && species.rarity >= 2) w *= 1.8;
+  if (ctx.bait === 'cheese' && (ctx.spot === 'canal' || ctx.spot === 'willow')) w *= 1.6;
   if (species.rarity >= 4 && ctx.bait !== 'royal') w *= 0.22; // legends stay legends, even read perfectly
   if (ctx.depth > 0.78 && species.rarity >= 2) w *= 1.5;   // long casts reach deep mouths
   if (ctx.depth < 0.35 && species.rarity === 0) w *= 1.6;  // short casts skim the shallows
@@ -111,6 +120,9 @@ export function contractProgress(contract, ledger) {
     case 'spots': return ledger.spotsToday.size;
     case 'rarity': return day.reduce((m, c) => Math.max(m, c.rarity), -1) >= contract.n ? contract.n : 0;
     case 'speciesCount': return new Set(day.map((c) => c.species)).size;
+    case 'daypart': return day.filter((c) => c.daypart === contract.target).length;
+    case 'tideCount': return day.filter((c) => c.tide === contract.target).length;
+    case 'trophy': return day.filter((c) => c.trophy).length;
     default: return 0;
   }
 }
@@ -135,9 +147,17 @@ export function earnedAchievements(ledger) {
   check('heavy5', all.some((c) => c.kg > 5)); check('heavy15', all.some((c) => c.kg > 15));
   check('rare', all.some((c) => c.rarity >= 2)); check('epic', all.some((c) => c.rarity >= 3));
   check('legend', all.some((c) => c.rarity >= 4));
-  check('spots8', ledger.spotsSeen.size >= SPOTS.length);
+  check('spots8', ledger.spotsSeen.size >= 8);
+  check('spots10', ledger.spotsSeen.size >= SPOTS.length);
   check('species12', ledger.speciesSeen.size >= 12);
-  check('species24', ledger.speciesSeen.size >= SPECIES.length);
+  check('species18', ledger.speciesSeen.size >= 18);
+  check('species24', ledger.speciesSeen.size >= 24);
+  check('species36', ledger.speciesSeen.size >= SPECIES.length);
+  check('dawn5', all.filter((c) => c.daypart === 'dawn').length >= 5);
+  check('night5', all.filter((c) => c.daypart === 'night').length >= 5);
+  check('trophy5', all.filter((c) => c.trophy).length >= 5);
+  check('heavy25', all.some((c) => c.kg > 25));
+  check('king', all.some((c) => c.species === 'ledgerking'));
   check('rich', ledger.earnedToday >= 1000);
   return [...got].filter((id) => ACHIEVEMENTS.some((a) => a.id === id));
 }

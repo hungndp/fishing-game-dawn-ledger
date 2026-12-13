@@ -5,19 +5,21 @@ import { stampCatch } from './engine.js';
 
 function seedLedger(g, entries) {
   for (const e of entries) stampCatch(g.ledger, e);
-  g.ledger.achievements = ['first', 'ten', 'dawn', 'rare'];
+  // earlier days of the week already wrote these into the almanac
+  for (const id of ['gudgeon', 'dace', 'pike', 'carp', 'chub', 'stickle', 'grayling', 'crucian', 'tench', 'bass', 'mullet', 'zander']) g.ledger.speciesSeen.add(id);
+  g.ledger.achievements = ['first', 'ten', 'dawn', 'rare', 'species12', 'dawn5'];
 }
 const entry = (species, kg, value, tide, hour, daypart, spot = 'pier') =>
   ({ species, name: speciesById(species).name, rarity: speciesById(species).rarity, kg, value, trophy: false, tide, hour, daypart, spot });
 
 export function applyShot(g, name) {
   g.screen = 'play'; g.mode = 'ledger'; g.day = 3; g.coins = 486;
-  g.contracts = [CONTRACTS[0], CONTRACTS[9], CONTRACTS[5]];
-  g.ownedRods = new Set(['twig', 'cane', 'glass', 'carbon']);
-  g.ownedBaits = new Set(['worm', 'crumb', 'grub', 'corn', 'fly', 'minnow', 'spoon']);
+  g.contracts = [CONTRACTS[0], CONTRACTS[21], CONTRACTS[22]];
+  g.ownedRods = new Set(['twig', 'cane', 'glass', 'carbon', 'tide']);
+  g.ownedBaits = new Set(['worm', 'crumb', 'grub', 'corn', 'fly', 'minnow', 'spoon', 'cheese', 'blood']);
   if (name === 'cover') {
-    // Dawn, flood tide, a bass on the line and the ledger already telling the day.
-    g.hour = 7.1; g.setSpot('pier'); g.equipRod('carbon'); g.equipBait('minnow');
+    // Dawn, flood tide turning slack, a bass on the line, ledger telling the day.
+    g.hour = 7.9; g.setSpot('pier'); g.equipRod('carbon'); g.equipBait('minnow');
     seedLedger(g, [
       entry('perch', 0.9, 8, 'low', 5.4, 'dawn'),
       entry('roach', 0.5, 5, 'low', 5.7, 'dawn'),
@@ -26,26 +28,27 @@ export function applyShot(g, name) {
       entry('bream', 2.4, 21, 'flood', 6.35, 'dawn'),
     ]);
     g.startFightForShot('bass', 46, 0.62);
-    g.message = '⚓ FLOOD TIDE — bass are feeding!'; g.messageT = 3;
+    g.message = '≈ SLACK WATER — the flood is turning, bass are feeding!'; g.messageT = 3;
   } else if (name === 'fight') {
-    g.hour = 17.8; g.setSpot('reeds'); g.equipRod('glass'); g.equipBait('spoon');
+    g.hour = 17.8; g.setSpot('estuary'); g.equipRod('tide'); g.equipBait('crab');
+    g.ownedBaits.add('crab');
     seedLedger(g, [
       entry('perch', 0.7, 7, 'flood', 9.2, 'morning'),
-      entry('carp', 3.9, 26, 'high', 13.1, 'afternoon', 'willow'),
-      entry('dace', 0.6, 8, 'ebb', 16.4, 'afternoon', 'mill'),
+      entry('flounder', 1.8, 19, 'low', 13.1, 'afternoon', 'estuary'),
+      entry('hake', 2.9, 41, 'ebb', 16.4, 'afternoon', 'estuary'),
     ]);
-    g.startFightForShot('pike', 68, 0.84);
+    g.startFightForShot('herald', 68, 0.84);
     g.message = 'it runs RIGHT — hold A!'; g.messageT = 3;
   } else if (name === 'catch') {
-    g.hour = 7.05; g.setSpot('falls'); g.equipRod('carbon'); g.equipBait('fly');
+    g.hour = 7.9; g.setSpot('falls'); g.equipRod('carbon'); g.equipBait('fly');
     seedLedger(g, [
       entry('trout', 2.1, 28, 'flood', 5.8, 'dawn', 'falls'),
-      entry('perch', 1.1, 10, 'flood', 6.0, 'dawn'),
+      entry('comet', 3.4, 92, 'flood', 6.4, 'dawn', 'falls'),
     ]);
     g.phase = 'caught';
     g.bobber = null; g.aimAngle = -0.38;
-    g.catchCard = { species: 'salmon', name: 'Falls Salmon', rarity: 3, kg: 7.84, value: 118, trophy: true, count: 3, hour: 7.05, daypart: 'Dawn', tideName: 'Flood Tide', at: g.t - 1 };
-    stampCatch(g.ledger, entry('salmon', 7.84, 118, 'flood', 7.05, 'dawn', 'falls'));
+    g.catchCard = { species: 'salmon', name: 'Falls Salmon', rarity: 3, kg: 7.84, value: 148, trophy: true, slack: true, count: 3, hour: 7.9, daypart: 'Dawn', tideName: 'Flood Tide', at: g.t - 1 };
+    stampCatch(g.ledger, { ...entry('salmon', 7.84, 148, 'flood', 7.9, 'dawn', 'falls'), slack: true });
   } else if (name === 'shop') {
     g.hour = 18.6; g.setSpot('harbour'); g.equipRod('carbon'); g.equipBait('spoon');
     seedLedger(g, [

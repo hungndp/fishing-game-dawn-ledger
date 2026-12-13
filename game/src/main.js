@@ -1,7 +1,7 @@
 // Dawn Ledger — the game itself: state, the cast→bite→fight→stamp loop, shop and
 // ledger screens, day progression. Rules in engine.js, painting in render.js.
 import { SPECIES, SPOTS, BAITS, RODS, WEATHERS, MODES, speciesById, spotById, baitById, rodById, daypartAt } from './data.js';
-import { tideAt, clockLabel, rollSpecies, planBite, rollCatch, fightStep, newFight, stampCatch, contractDone, pickContracts, earnedAchievements, daySummary, freshLedger, DAY_START, DAY_END, HOOK_WINDOW } from './engine.js';
+import { tideAt, clockLabel, rollSpecies, planBite, rollCatch, fightStep, newFight, stampCatch, contractDone, pickContracts, earnedAchievements, daySummary, freshLedger, isSlack, DAY_START, DAY_END, HOOK_WINDOW } from './engine.js';
 import { render, SURFACE, W, H } from './render.js';
 import { attachInput, steerOf, holding } from './input.js';
 import { makeRng, clamp } from './rng.js';
@@ -72,6 +72,15 @@ function startMode(modeId) {
   g.rod = RODS[0]; g.bait = BAITS[0]; g.spot = SPOTS[0];
   g.ledger = freshLedger(); g.tourneyLeft = 180;
   g.screen = 'play'; startDay(); sfx.page();
+  if (modeId === 'king') {
+    // The King's Dawn: borrowed royal gear, deep water, one dawn to stamp a legend.
+    g.coins = 300;
+    g.ownedRods = new Set(['twig', 'carbon', 'tide']);
+    g.ownedBaits = new Set(['worm', 'spoon', 'glow', 'royal', 'crab']);
+    g.setSpot('deep'); g.equipRod('tide'); g.equipBait('spoon');
+    g.hour = DAY_START + 0.2; g.refreshClock(); g.lastTide = g.tide.id; g.spawnAmbient();
+    say("👑 The King's Dawn — deep water, brass spoon, until 08:30. Stamp a legend.", 4.5);
+  }
 }
 
 function castContext(depth) {
@@ -88,7 +97,8 @@ function landBobber() {
   g.bobber.y = SURFACE + 4; splash(g.bobber.x, SURFACE, 20); sfx.splash();
   const depth = clamp((g.bobber.x - 392) / 560, 0, 1.15);
   g.pendingSpecies = rollSpecies(rng, castContext(depth));
-  g.bitePlan = planBite(rng, g.weather, 0.8 + g.rod.reel * 0.25);
+  // slack water: the turning tide makes mouths bold — bites come ~40% sooner
+  g.bitePlan = planBite(rng, g.weather, (0.8 + g.rod.reel * 0.25) * (isSlack(g.tide) ? 1.4 : 1));
   g.waitT = 0; g.phase = 'waiting';
 }
 function strike() {
@@ -106,10 +116,12 @@ function strike() {
   }
 }
 function landCatch() {
-  const info = g.pendingCatch;
-  const entry = { ...info, tide: g.tide.id, tideName: g.tide.name, hour: g.hour, daypart: g.daypart.id, spot: g.spot.id };
+  const info = { ...g.pendingCatch };
+  const slack = isSlack(g.tide);
+  if (slack) info.value = Math.round(info.value * 1.25); // slack-stamped: worth a quarter more
+  const entry = { ...info, tide: g.tide.id, tideName: g.tide.name, hour: g.hour, daypart: g.daypart.id, spot: g.spot.id, slack };
   stampCatch(g.ledger, entry);
-  g.catchCard = { ...info, count: g.ledger.dayCatches.length, hour: g.hour, daypart: g.daypart.name, tideName: g.tide.name, at: g.t };
+  g.catchCard = { ...info, slack, count: g.ledger.dayCatches.length, hour: g.hour, daypart: g.daypart.name, tideName: g.tide.name, at: g.t };
   g.phase = 'caught'; g.fightFish = null;
   splash(330, SURFACE, 34, 'rgba(255,220,140,0.95)');
   if (info.trophy || info.rarity >= 3) sfx.trophy(); else sfx.land();
@@ -142,7 +154,7 @@ const actions = {
   },
   press(p) {
     if (g.screen === 'title') {
-      for (let i = 0; i < MODES.length; i++) if (p.x > 360 && p.x < 920 && p.y > 336 + i * 82 && p.y < 404 + i * 82) { g.menuIndex = i; startMode(MODES[i].id); return; }
+      for (let i = 0; i < MODES.length; i++) if (p.x > 360 && p.x < 920 && p.y > 288 + i * 74 && p.y < 350 + i * 74) { g.menuIndex = i; startMode(MODES[i].id); return; }
       return;
     }
     if (g.screen === 'shop') { shopClick(p); return; }
@@ -158,7 +170,7 @@ const actions = {
     if (g.screen === 'title') startMode(MODES[g.menuIndex].id);
     else if (g.screen === 'dayend') {
       if (g.mode === 'ledger' && g.day >= 7) { g.screen = 'title'; say('', 0); }
-      else if (g.mode === 'tourney') { g.screen = 'title'; }
+      else if (g.mode === 'tourney' || g.mode === 'king') { g.screen = 'title'; }
       else { g.day += 1; g.screen = 'play'; startDay(); }
     }
   },
@@ -199,12 +211,12 @@ const actions = {
 function shopClick(p) {
   if (p.x > 190 && p.x < 1090 && p.y > 166 && p.y < 224) { actions.sellBucket(); return; }
   RODS.forEach((rod, i) => {
-    const y = 276 + i * 52;
-    if (p.x > 190 && p.x < 630 && p.y > y && p.y < y + 44) buyOrEquip('rod', rod);
+    const y = 276 + i * 46;
+    if (p.x > 190 && p.x < 630 && p.y > y && p.y < y + 40) buyOrEquip('rod', rod);
   });
   BAITS.forEach((bait, i) => {
-    const y = 276 + i * 41;
-    if (p.x > 660 && p.x < 1090 && p.y > y && p.y < y + 35) buyOrEquip('bait', bait);
+    const y = 276 + i * 31;
+    if (p.x > 660 && p.x < 1090 && p.y > y && p.y < y + 27) buyOrEquip('bait', bait);
   });
 }
 function buyOrEquip(kind, item) {
@@ -235,6 +247,7 @@ function update(dt) {
     g.tourneyLeft -= dt;
     if (g.tourneyLeft <= 0) { g.screen = 'dayend'; sfx.trophy(); return; }
   }
+  if (g.mode === 'king' && g.hour >= 8.5) { g.hour = 8.5; g.screen = 'dayend'; sfx.trophy(); return; }
   if (g.hour >= DAY_END && g.mode !== 'free') { g.hour = DAY_END; g.screen = 'dayend'; sfx.page(); return; }
   if (g.hour >= 24) g.hour = DAY_START;
   g.refreshClock();

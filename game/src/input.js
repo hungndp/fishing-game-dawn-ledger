@@ -22,7 +22,8 @@ export function attachInput(canvas, g, actions) {
     else if (k === 'enter') actions.confirm();
     else if (k === 'arrowup' || k === 'w') actions.menuMove(-1);
     else if (k === 'arrowdown' || k === 's' && g.screen === 'title') actions.menuMove(1);
-    else if (k >= '1' && k <= '8') actions.chooseSpot(Number(k) - 1);
+    else if (k >= '1' && k <= '9') actions.chooseSpot(Number(k) - 1);
+    else if (k === '0') actions.chooseSpot(9);
     else if (k === 'q') actions.cycleBait(-1);
     else if (k === 'e') actions.cycleBait(1);
     else if (k === 'b') actions.toggleScreen('shop');

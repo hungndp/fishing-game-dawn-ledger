@@ -1,7 +1,7 @@
 // Dawn Ledger — all canvas painting: sky by the hour, water by the tide, fish that
 // look like their species, the angler and the bending rod, HUD, ledger and shop.
-import { RARITY, RARITY_COLOR, SPECIES, SPOTS, BAITS, RODS, ACHIEVEMENTS, MODES, speciesById } from './data.js';
-import { clockLabel, contractProgress, daySummary } from './engine.js';
+import { RARITY, RARITY_COLOR, SPECIES, SPOTS, BAITS, RODS, ACHIEVEMENTS, MODES, ALMANAC, speciesById } from './data.js';
+import { clockLabel, contractProgress, daySummary, isSlack } from './engine.js';
 import { clamp, lerp } from './rng.js';
 
 export const W = 1280, H = 800;
@@ -59,6 +59,10 @@ export function drawFish(c, sp, x, y, len, dir = 1, flop = 0) {
   if (sp.pattern === 'crown') { c.fillStyle = GOLD; c.beginPath(); const cx = len * 0.3, cy = -hgt * 0.52; c.moveTo(cx - 16, cy); c.lineTo(cx - 16, cy - 14); c.lineTo(cx - 6, cy - 5); c.lineTo(cx, cy - 18); c.lineTo(cx + 6, cy - 5); c.lineTo(cx + 16, cy - 14); c.lineTo(cx + 16, cy); c.closePath(); c.fill(); }
   if (sp.pattern === 'ghost') { c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(-len / 2, -hgt / 2, len, hgt); }
   if (sp.pattern === 'wyrm') { c.strokeStyle = '#7fe0d0'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 20; i++) { const px = -len * 0.45 + i / 20 * len * 0.9, py = Math.sin(i * 1.1) * hgt * 0.2; i ? c.lineTo(px, py) : c.moveTo(px, py); } c.stroke(); }
+  if (sp.pattern === 'chevron') { c.strokeStyle = 'rgba(244,197,66,0.6)'; c.lineWidth = Math.max(1.6, len * 0.014); for (let i = 0; i < 4; i++) { const px = -len * 0.3 + i * len * 0.19; c.beginPath(); c.moveTo(px, -hgt * 0.3); c.lineTo(px + len * 0.07, 0); c.lineTo(px, hgt * 0.3); c.stroke(); } }
+  if (sp.pattern === 'rings') { c.strokeStyle = 'rgba(70,110,140,0.55)'; c.lineWidth = 1.8; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(-len * 0.3 + i * len * 0.2, (i % 2 ? -1 : 1) * hgt * 0.1, len * 0.055, 0, 7); c.stroke(); } }
+  if (sp.pattern === 'lantern') { for (let i = 0; i < 5; i++) { const px = -len * 0.36 + i * len * 0.18, py = hgt * 0.16; c.fillStyle = 'rgba(255,196,86,0.3)'; c.beginPath(); c.arc(px, py, len * 0.045, 0, 7); c.fill(); c.fillStyle = '#ffc456'; c.beginPath(); c.arc(px, py, len * 0.02, 0, 7); c.fill(); } }
+  if (sp.pattern === 'comet') { c.strokeStyle = '#f4c542'; c.lineWidth = Math.max(2.4, len * 0.03); c.beginPath(); c.moveTo(-len * 0.48, hgt * 0.22); c.quadraticCurveTo(0, -hgt * 0.3, len * 0.36, -hgt * 0.18); c.stroke(); c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(len * 0.38, -hgt * 0.18, len * 0.045, 0, 7); c.fill(); }
   c.restore();
   if (sp.pattern === 'whiskers') { c.strokeStyle = sp.belly; c.lineWidth = 2.4; [-1, 1].forEach((s) => { c.beginPath(); c.moveTo(len * 0.48, s * hgt * 0.1); c.quadraticCurveTo(len * 0.72, s * hgt * 0.34, len * 0.86, s * hgt * 0.2); c.stroke(); }); }
   if (sp.pattern === 'gar') { c.fillStyle = sp.fin; c.beginPath(); c.moveTo(len * 0.45, -hgt * 0.14); c.lineTo(len * 0.95, 0); c.lineTo(len * 0.45, hgt * 0.14); c.closePath(); c.fill(); }
@@ -182,7 +186,7 @@ function drawWater(c, g, t) {
       c.fillStyle = 'rgba(255,214,120,0.18)'; c.beginPath(); c.arc(x, y, 8, 0, 7); c.fill();
     }
   }
-  if (g.weather.id === 'drizzle') {
+  if (g.weather.id === 'drizzle' || g.weather.id === 'shower') {
     c.strokeStyle = 'rgba(210,230,245,0.55)'; c.lineWidth = 1.6;
     for (let i = 0; i < 90; i++) { const x = (i * 149 + t * 320) % W, y = (i * 211 + t * 560) % SURFACE; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 5, y + 15); c.stroke(); }
   }
@@ -452,7 +456,8 @@ function drawTideDial(c, g, x, y) {
   panel(c, x, y, 252, 118);
   text(c, 'TIDE LEDGER', x + 16, y + 27, { size: 15, bold: true, color: GOLD, font: sans });
   text(c, `${tide.arrow} ${tide.name}`, x + 16, y + 53, { size: 21, bold: true });
-  text(c, tide.note, x + 16, y + 73, { size: 13.5, color: '#c9d4e2', font: sans });
+  if (isSlack(tide)) text(c, '≈ SLACK WATER +25%', x + 16, y + 73, { size: 13.5, bold: true, color: GOLD, font: sans });
+  else text(c, tide.note, x + 16, y + 73, { size: 13.5, color: '#c9d4e2', font: sans });
   // dial arc with the four phases
   const cx = x + 206, cy = y + 52, r = 34;
   c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 5;
@@ -477,7 +482,7 @@ function drawTopBar(c, g) {
   panel(c, 14, 12, 700, 58);
   text(c, 'DAWN LEDGER', 30, 38, { size: 23, bold: true, color: GOLD });
   text(c, 'the tide writes the catch', 30, 60, { size: 13.5, color: '#c9d4e2', font: sans });
-  const modeLabel = g.mode === 'tourney' ? `⏱ ${Math.max(0, Math.ceil(g.tourneyLeft))}s` : `Day ${g.day}${g.mode === 'ledger' ? ' / 7' : ''}`;
+  const modeLabel = g.mode === 'tourney' ? `⏱ ${Math.max(0, Math.ceil(g.tourneyLeft))}s` : g.mode === 'king' ? `👑 King's Dawn → 08:30` : `Day ${g.day}${g.mode === 'ledger' ? ' / 7' : ''}`;
   text(c, modeLabel, 268, 40, { size: 19, bold: true, font: sans });
   text(c, `${clockLabel(g.hour)} · ${g.daypart.name}`, 268, 61, { size: 14, color: '#c9d4e2', font: sans });
   text(c, `${g.weather.icon} ${g.weather.name}`, 404, 40, { size: 16, font: sans });
@@ -499,12 +504,12 @@ function drawLedgerPanel(c, g) {
     const ry = y + 58 + i * 30;
     const sp = speciesById(entry.species);
     drawFish(c, sp, x + 34, ry - 5, 44, 1);
-    text(c, entry.name, x + 66, ry, { size: 14.5, bold: true, color: RARITY_COLOR[entry.rarity], font: sans });
+    text(c, entry.name, x + 66, ry, { size: entry.name.length > 13 ? 12.5 : 14.5, bold: true, color: RARITY_COLOR[entry.rarity], font: sans });
     text(c, `${entry.kg} kg · ${entry.value}🪙`, x + 66, ry + 16, { size: 12.5, color: '#c9d4e2', font: sans });
     // the tide stamp itself: a rotated seal
     c.save(); c.translate(x + w - 38, ry - 2); c.rotate(-0.16);
     c.strokeStyle = GOLD; c.lineWidth = 1.8; rr(c, -31, -13, 62, 25, 4); c.stroke();
-    text(c, entry.tide.toUpperCase(), 0, 4.5, { size: 11.5, bold: true, align: 'center', color: GOLD, font: sans });
+    text(c, entry.slack ? `${entry.tide.toUpperCase()} ≈` : entry.tide.toUpperCase(), 0, 4.5, { size: 11.5, bold: true, align: 'center', color: GOLD, font: sans });
     c.restore();
   });
   const cy = y + 58 + Math.max(1, rows.length) * 30 + 12;
@@ -529,7 +534,7 @@ function meter(c, x, y, w, frac, color, label, dangerFrom = 2) {
 function drawBottomBar(c, g, t) {
   panel(c, 14, H - 76, 952, 62);
   const hints = {
-    aim: 'MOUSE aim · HOLD SPACE / mouse to charge the cast · 1-8 spot · Q/E bait · B shop · L ledger · H help',
+    aim: 'MOUSE aim · HOLD SPACE / mouse to charge the cast · 1-0 spot · Q/E bait · B shop · L ledger · H help',
     charging: 'release to cast — the gold band is the deep water where big mouths wait',
     casting: '…the line writes its arc…',
     waiting: 'watch the bobber: nibbles lie, the plunge + ! is the truth — then STRIKE',
@@ -582,30 +587,31 @@ function drawCatchCard(c, g, t) {
   text(c, `${card.kg} kg · worth ${card.value} 🪙 · ${clockLabel(card.hour)} ${card.daypart}`, 0, 112, { size: 17, align: 'center', font: sans });
   c.save(); c.translate(168, 128); c.rotate(-0.14);
   c.strokeStyle = GOLD; c.lineWidth = 2.4; rr(c, -72, -19, 144, 38, 6); c.stroke();
-  text(c, `⚓ ${card.tideName.toUpperCase()}`, 0, 7, { size: 17, bold: true, align: 'center', color: GOLD, font: sans });
+  text(c, `⚓ ${card.tideName.toUpperCase()}${card.slack ? ' ≈ SLACK' : ''}`, 0, 7, { size: card.slack ? 14.5 : 17, bold: true, align: 'center', color: GOLD, font: sans });
   c.restore();
-  text(c, 'the tide has written it down', -238, 140, { size: 14.5, color: '#c9d4e2' });
+  text(c, 'the tide has written it down', -238, 124, { size: 14.5, color: '#c9d4e2' });
+  text(c, `📖 Almanac: ${ALMANAC[card.species] || ''}`, -238, 160, { size: 11.5, color: '#9fb2c8', font: sans });
   c.restore();
 }
 
 function drawTitle(c, g, t) {
   c.fillStyle = 'rgba(8,12,22,0.42)'; c.fillRect(0, 0, W, H);
-  panel(c, 290, 96, 700, 560, 'rgba(20,28,44,0.94)');
-  text(c, 'DAWN LEDGER', 640, 178, { size: 62, bold: true, align: 'center', color: GOLD });
-  text(c, '— the tide writes the catch —', 640, 214, { size: 21, align: 'center', color: '#e6edf5' });
-  text(c, 'Cast into 8 waters. Read the tide dial, the hour and the bait:', 640, 254, { size: 16.5, align: 'center', font: sans });
-  text(c, '24 species feed only when their sentence is spoken. Every catch is', 640, 278, { size: 16.5, align: 'center', font: sans });
-  text(c, 'stamped with its tide — stamp all four in a day for the set bonus.', 640, 302, { size: 16.5, align: 'center', font: sans });
+  panel(c, 290, 72, 700, 620, 'rgba(20,28,44,0.94)');
+  text(c, 'DAWN LEDGER', 640, 148, { size: 62, bold: true, align: 'center', color: GOLD });
+  text(c, '— the tide writes the catch —', 640, 182, { size: 21, align: 'center', color: '#e6edf5' });
+  text(c, 'Cast into 10 waters. Read the tide dial, the hour and the bait:', 640, 218, { size: 16.5, align: 'center', font: sans });
+  text(c, '36 species feed only when their sentence is spoken. Every catch is', 640, 242, { size: 16.5, align: 'center', font: sans });
+  text(c, 'stamped with its tide — stamp all four in a day, ride slack water.', 640, 266, { size: 16.5, align: 'center', font: sans });
   MODES.forEach((mode, i) => {
-    const y = 336 + i * 82, sel = g.menuIndex === i;
-    rr(c, 360, y, 560, 68, 12);
+    const y = 288 + i * 74, sel = g.menuIndex === i;
+    rr(c, 360, y, 560, 62, 12);
     c.fillStyle = sel ? 'rgba(244,197,66,0.2)' : 'rgba(255,255,255,0.06)'; c.fill();
     c.strokeStyle = sel ? GOLD : 'rgba(255,255,255,0.3)'; c.lineWidth = sel ? 2.6 : 1.4; c.stroke();
-    text(c, `${sel ? '▶ ' : ''}${i + 1}. ${mode.name}`, 388, y + 29, { size: 20, bold: true, color: sel ? GOLD : INK });
-    text(c, mode.text, 388, y + 53, { size: 13.5, color: '#c9d4e2', font: sans });
+    text(c, `${sel ? '▶ ' : ''}${i + 1}. ${mode.name}`, 388, y + 27, { size: 20, bold: true, color: sel ? GOLD : INK });
+    text(c, mode.text, 388, y + 49, { size: 13, color: '#c9d4e2', font: sans });
   });
-  text(c, '↑↓ + ENTER, or click · mouse + keyboard · sound on first input (M mutes)', 640, 612, { size: 14, align: 'center', color: '#9fb2c8', font: sans });
-  text(c, '24 species · 8 spots · 9 baits · 7 rods · 18 contracts · 16 honours · 3 modes', 640, 638, { size: 14.5, bold: true, align: 'center', color: GOLD, font: sans });
+  text(c, '↑↓ + ENTER, or click · mouse + keyboard · sound on first input (M mutes)', 640, 620, { size: 14, align: 'center', color: '#9fb2c8', font: sans });
+  text(c, '36 species · 10 spots · 12 baits · 8 rods · 30 contracts · 24 honours · 4 modes', 640, 646, { size: 14.5, bold: true, align: 'center', color: GOLD, font: sans });
 }
 
 function drawShop(c, g) {
@@ -624,24 +630,24 @@ function drawShop(c, g) {
   // rods column
   text(c, 'RODS — reach · tension · reel', 190, 262, { size: 15, bold: true, color: GOLD, font: sans });
   RODS.forEach((rod, i) => {
-    const y = 276 + i * 52, owned = g.ownedRods.has(rod.id), equipped = g.rod.id === rod.id;
-    rr(c, 190, y, 440, 44, 9); c.fillStyle = equipped ? 'rgba(244,197,66,0.18)' : 'rgba(255,255,255,0.05)'; c.fill();
+    const y = 276 + i * 46, owned = g.ownedRods.has(rod.id), equipped = g.rod.id === rod.id;
+    rr(c, 190, y, 440, 40, 9); c.fillStyle = equipped ? 'rgba(244,197,66,0.18)' : 'rgba(255,255,255,0.05)'; c.fill();
     c.strokeStyle = equipped ? GOLD : 'rgba(255,255,255,0.22)'; c.lineWidth = 1.4; c.stroke();
-    text(c, `${equipped ? '▶' : ' '} ${rod.name}`, 206, y + 20, { size: 16.5, bold: true, font: sans });
-    text(c, rod.blurb, 206, y + 38, { size: 12.5, color: '#9fb2c8', font: sans });
-    text(c, owned ? (equipped ? 'EQUIPPED' : 'owned') : `${rod.price} 🪙`, 614, y + 28, { size: 15, bold: true, align: 'right', color: owned ? '#7fc97f' : GOLD, font: sans });
+    text(c, `${equipped ? '▶' : ' '} ${rod.name}`, 206, y + 18, { size: 16, bold: true, font: sans });
+    text(c, `${rod.blurb} · reach ${rod.reach} · tension ${rod.tension} · reel ${rod.reel}`, 206, y + 34, { size: 11, color: '#9fb2c8', font: sans });
+    text(c, owned ? (equipped ? 'EQUIPPED' : 'owned') : `${rod.price} 🪙`, 614, y + 25, { size: 15, bold: true, align: 'right', color: owned ? '#7fc97f' : GOLD, font: sans });
   });
   // baits column
   text(c, 'BAITS — each speaks to different mouths', 660, 262, { size: 15, bold: true, color: GOLD, font: sans });
   BAITS.forEach((bait, i) => {
-    const y = 276 + i * 41, owned = g.ownedBaits.has(bait.id), equipped = g.bait.id === bait.id;
-    rr(c, 660, y, 430, 35, 9); c.fillStyle = equipped ? 'rgba(244,197,66,0.18)' : 'rgba(255,255,255,0.05)'; c.fill();
+    const y = 276 + i * 31, owned = g.ownedBaits.has(bait.id), equipped = g.bait.id === bait.id;
+    rr(c, 660, y, 430, 27, 8); c.fillStyle = equipped ? 'rgba(244,197,66,0.18)' : 'rgba(255,255,255,0.05)'; c.fill();
     c.strokeStyle = equipped ? GOLD : 'rgba(255,255,255,0.22)'; c.lineWidth = 1.4; c.stroke();
-    text(c, `${equipped ? '▶' : ' '} ${bait.icon} ${bait.name}`, 676, y + 23, { size: 15.5, bold: true, font: sans });
-    text(c, bait.blurb, 862, y + 23, { size: 11.5, color: '#9fb2c8', font: sans });
-    text(c, owned ? (equipped ? 'TIED ON' : 'owned') : `${bait.price} 🪙`, 1074, y + 23, { size: 14.5, bold: true, align: 'right', color: owned ? '#7fc97f' : GOLD, font: sans });
+    text(c, `${equipped ? '▶' : ' '} ${bait.icon} ${bait.name}`, 676, y + 19, { size: 14.5, bold: true, font: sans });
+    text(c, bait.blurb, 866, y + 19, { size: 11, color: '#9fb2c8', font: sans });
+    text(c, owned ? (equipped ? 'TIED ON' : 'owned') : `${bait.price} 🪙`, 1074, y + 19, { size: 13.5, bold: true, align: 'right', color: owned ? '#7fc97f' : GOLD, font: sans });
   });
-  text(c, 'click a rod or bait to buy / equip · S sell bucket · B or ESC back to the water', 640, 706, { size: 14.5, align: 'center', color: '#9fb2c8', font: sans });
+  text(c, '8 rods · 12 baits — click to buy / equip · S sell bucket · B or ESC back to the water', 640, 684, { size: 14.5, align: 'center', color: '#9fb2c8', font: sans });
 }
 
 function drawLog(c, g) {
@@ -649,28 +655,28 @@ function drawLog(c, g) {
   panel(c, 110, 56, 1060, 688, 'rgba(22,30,48,0.97)');
   text(c, 'THE LEDGER & BESTIARY', 150, 108, { size: 32, bold: true, color: GOLD });
   const sum = daySummary(g.ledger);
-  text(c, `today ${sum.count} fish · ${sum.kg} kg · worth ${sum.value}🪙 · earned ${sum.earned}🪙 · species known ${g.ledger.speciesSeen.size}/24 · honours ${g.ledger.achievements.length}/16`, 150, 136, { size: 15, color: '#c9d4e2', font: sans });
-  // bestiary grid 24
+  text(c, `today ${sum.count} fish · ${sum.kg} kg · worth ${sum.value}🪙 · earned ${sum.earned}🪙 · species known ${g.ledger.speciesSeen.size}/${SPECIES.length} · honours ${g.ledger.achievements.length}/${ACHIEVEMENTS.length}`, 150, 136, { size: 15, color: '#c9d4e2', font: sans });
+  // bestiary grid: all 36 species, 9 across — the almanac page
   const { SPECIES } = g.catalogue;
   SPECIES.forEach((sp, i) => {
-    const col = i % 6, row = Math.floor(i / 6);
-    const x = 150 + col * 172, y = 158 + row * 104;
+    const col = i % 9, row = Math.floor(i / 9);
+    const x = 138 + col * 114, y = 152 + row * 92;
     const seen = g.ledger.speciesSeen.has(sp.id);
     const best = g.ledger.catches.filter((e) => e.species === sp.id).reduce((m, e) => Math.max(m, e.kg), 0);
-    rr(c, x, y, 160, 94, 10); c.fillStyle = seen ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.3)'; c.fill();
+    rr(c, x, y, 106, 84, 10); c.fillStyle = seen ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.3)'; c.fill();
     c.strokeStyle = seen ? RARITY_COLOR[sp.rarity] : 'rgba(255,255,255,0.14)'; c.lineWidth = 1.4; c.stroke();
-    if (seen) drawFish(c, sp, x + 80, y + 34, 104, 1);
-    else text(c, '? ? ?', x + 80, y + 44, { size: 24, bold: true, align: 'center', color: '#5b6a7d', font: sans });
-    text(c, seen ? sp.name : 'unwritten', x + 80, y + 72, { size: 13.5, bold: true, align: 'center', color: seen ? RARITY_COLOR[sp.rarity] : '#5b6a7d', font: sans });
-    text(c, seen ? `best ${best} kg · ${RARITY[sp.rarity]}` : `${RARITY[sp.rarity]} · ${sp.tides.join('/')}`, x + 80, y + 89, { size: 11.5, align: 'center', color: '#9fb2c8', font: sans });
+    if (seen) drawFish(c, sp, x + 53, y + 28, 78, 1);
+    else text(c, '? ? ?', x + 53, y + 38, { size: 20, bold: true, align: 'center', color: '#5b6a7d', font: sans });
+    text(c, seen ? sp.name : 'unwritten', x + 53, y + 62, { size: sp.name.length > 15 ? 9.5 : 11, bold: true, align: 'center', color: seen ? RARITY_COLOR[sp.rarity] : '#5b6a7d', font: sans });
+    text(c, seen ? `best ${best} kg` : `${RARITY[sp.rarity]} · ${sp.tides.join('/')}`, x + 53, y + 78, { size: 10.5, align: 'center', color: '#9fb2c8', font: sans });
   });
-  // honours row
-  const hy = 592;
-  text(c, 'HONOURS', 150, hy, { size: 14, bold: true, color: GOLD, font: sans });
+  // honours: all 24, four across
+  const hy = 540;
+  text(c, `HONOURS ${g.ledger.achievements.length}/${ACHIEVEMENTS.length}`, 150, hy, { size: 14, bold: true, color: GOLD, font: sans });
   ACHIEVEMENTS.forEach((a, i) => {
     const col = i % 4, row = Math.floor(i / 4);
     const got = g.ledger.achievements.includes(a.id);
-    text(c, `${got ? '★' : '☆'} ${a.name}`, 150 + col * 262, hy + 26 + row * 24, { size: 13.5, color: got ? GOLD : '#7d8b99', font: sans });
+    text(c, `${got ? '★' : '☆'} ${a.name}`, 150 + col * 262, hy + 24 + row * 23, { size: 13, color: got ? GOLD : '#7d8b99', font: sans });
   });
   text(c, 'L or ESC back to the water', 640, 726, { size: 14, align: 'center', color: '#9fb2c8', font: sans });
 }
@@ -708,7 +714,7 @@ function drawHelp(c, g) {
   const rows = [
     ['THE SIGNATURE', 'The tide dial turns Low → Flood → High → Ebb. Species feed on'],
     ['', 'their tide; every catch is stamped with it. All 4 stamps in a'],
-    ['', 'day pays a set bonus. The dial is always on screen — read it.'],
+    ['', 'day pays a set bonus; slack water (≈, a tide turning) pays +25%.'],
     ['CAST', 'Mouse aims, hold SPACE/mouse to charge, release to cast.'],
     ['', 'Long casts reach deep, rare mouths; short casts skim commons.'],
     ['READ THE BITE', 'Nibbles dip the bobber a little — lies. The plunge + ! is'],
@@ -716,8 +722,9 @@ function drawHelp(c, g) {
     ['THE FIGHT', 'Hold to reel, release to give line. Tension in the red snaps'],
     ['', 'the line. A/D steers against its runs. Better rods argue longer.'],
     ['THE DAY', '05:00–23:00. Sell the bucket in the shop (B), honour the 3'],
-    ['', 'contracts, unlock 8 spots, log 24 species, earn 16 honours.'],
-    ['KEYS', '1-8 spots · Q/E bait · B shop · L ledger · P pause · M mute'],
+    ['', 'contracts (30 on the board), unlock 10 spots, log 36 species'],
+    ['', 'in the almanac (L), earn 24 honours, try The King\'s Dawn.'],
+    ['KEYS', '1-0 spots · Q/E bait · B shop · L ledger · P pause · M mute'],
   ];
   rows.forEach(([k, v], i) => {
     const y = 196 + i * 34;
