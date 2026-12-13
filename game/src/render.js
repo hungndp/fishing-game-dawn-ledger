@@ -1,6 +1,6 @@
 // Dawn Ledger — all canvas painting: sky by the hour, water by the tide, fish that
 // look like their species, the angler and the bending rod, HUD, ledger and shop.
-import { RARITY, RARITY_COLOR, SPOTS, BAITS, RODS, ACHIEVEMENTS, MODES, speciesById } from './data.js';
+import { RARITY, RARITY_COLOR, SPECIES, SPOTS, BAITS, RODS, ACHIEVEMENTS, MODES, speciesById } from './data.js';
 import { clockLabel, contractProgress, daySummary } from './engine.js';
 import { clamp, lerp } from './rng.js';
 
@@ -240,22 +240,124 @@ function drawPierAndAngler(c, g, t) {
   const bend = g.phase === 'fight' ? clamp(g.fight.tension, 0, 1.3) : g.phase === 'charging' ? g.power * 0.5 : 0.12;
   const lean = g.phase === 'fight' ? -bend * 7 : Math.sin(t * 1.1) * 1.6;
   c.save(); c.translate(ax, ay);
-  c.strokeStyle = '#26303e'; c.lineWidth = 11; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(0, -52); c.lineTo(-13, -4); c.moveTo(2, -52); c.lineTo(15, -3); c.stroke(); // legs
-  c.fillStyle = '#1c242f'; c.fillRect(-24, -8, 20, 8); c.fillRect(8, -7, 20, 8); // boots
-  c.strokeStyle = '#37506b'; c.lineWidth = 17;
-  c.beginPath(); c.moveTo(0, -50); c.lineTo(lean, -104); c.stroke(); // torso coat
-  c.strokeStyle = '#c9a13b'; c.lineWidth = 5; c.beginPath(); c.moveTo(lean * 0.5 - 8, -76); c.lineTo(lean * 0.5 + 9, -76); c.stroke(); // belt
-  c.fillStyle = '#e0b48c'; c.beginPath(); c.arc(lean + 2, -122, 14, 0, 7); c.fill(); // head
-  c.fillStyle = '#8c5a2e'; c.beginPath(); c.ellipse(lean + 2, -132, 23, 6, -0.06, 0, 7); c.fill(); // hat brim
-  c.beginPath(); c.ellipse(lean + 2, -138, 13, 9, 0, Math.PI, 0); c.fill();
-  c.fillStyle = '#5c3a17'; c.fillRect(lean - 11, -136, 26, 5);
-  // arms to the rod grip
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // soft contact shadow grounding him on the planks
+  c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(1, 2, 36, 6.5, 0, 0, 7); c.fill();
+  // woven creel slung behind his back, strap crossing the coat
+  c.fillStyle = '#9a743f';
+  c.beginPath(); c.moveTo(-27, -92); c.lineTo(-11, -94); c.lineTo(-13, -62); c.lineTo(-25, -62); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(70,45,18,0.55)'; c.lineWidth = 1.6;
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(-26.5 + i * 0.4, -86 + i * 7); c.lineTo(-12, -87 + i * 7); c.stroke(); }
+  c.fillStyle = '#7d5a2e'; rr(c, -28, -97, 18, 7, 3); c.fill();
+  // wader legs: bent knees, shaded cloth, a pale seam catching the light
+  const leg = (hipX, kneeX, ankleX, cloth) => {
+    c.strokeStyle = cloth; c.lineWidth = 13;
+    c.beginPath(); c.moveTo(hipX, -54); c.quadraticCurveTo(kneeX, -34, ankleX, -9); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.14)'; c.lineWidth = 3.4;
+    c.beginPath(); c.moveTo(hipX - 3, -52); c.quadraticCurveTo(kneeX - 3, -34, ankleX - 3, -12); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(kneeX + 4, -30); c.lineTo(ankleX + 4, -11); c.stroke();
+  };
+  leg(-4, -13, -16, '#2a394a'); // far leg, in shade
+  leg(5, 14, 17, '#38506a'); // near leg, lit
+  // boots with rounded toes, worn soles and a top highlight
+  const boot = (x) => {
+    c.fillStyle = '#1e262f';
+    c.beginPath(); c.moveTo(x, -11); c.lineTo(x + 13, -11); c.quadraticCurveTo(x + 24, -10, x + 24, -4);
+    c.lineTo(x + 24, -1); c.lineTo(x, -1); c.closePath(); c.fill();
+    c.fillStyle = '#6b4a2f'; c.fillRect(x, -2.4, 24, 2.4);
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x + 2, -10.4, 10, 2.2);
+  };
+  boot(-27); boot(7);
+  // the coat: a tapered, gradient-shaded silhouette, not a stick
+  const coatGrad = c.createLinearGradient(lean - 15, -110, lean + 17, -44);
+  coatGrad.addColorStop(0, '#4d7296'); coatGrad.addColorStop(0.55, '#375878'); coatGrad.addColorStop(1, '#29445e');
+  c.fillStyle = coatGrad;
+  c.beginPath();
+  c.moveTo(lean - 12, -106);
+  c.quadraticCurveTo(lean + 2, -113, lean + 13, -105); // shoulders
+  c.quadraticCurveTo(lean + 18, -86, lean + 13, -66); // chest to waist
+  c.lineTo(lean + 15, -45); c.lineTo(lean + 2, -43); c.lineTo(lean, -52); // coat skirt, front vent
+  c.lineTo(lean - 3, -43); c.lineTo(lean - 15, -45);
+  c.quadraticCurveTo(lean - 17, -76, lean - 12, -106);
+  c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(16,24,36,0.45)'; c.lineWidth = 1.6; c.stroke();
+  // shaded front panel + rim light down the back
+  c.fillStyle = 'rgba(0,0,0,0.16)';
+  c.beginPath(); c.moveTo(lean + 7, -106); c.quadraticCurveTo(lean + 18, -86, lean + 13, -66);
+  c.lineTo(lean + 15, -45); c.lineTo(lean + 6, -44); c.quadraticCurveTo(lean + 9, -76, lean + 7, -106); c.fill();
+  c.strokeStyle = 'rgba(255,226,170,0.5)'; c.lineWidth = 2.2;
+  c.beginPath(); c.moveTo(lean - 13, -102); c.quadraticCurveTo(lean - 16, -76, lean - 14, -48); c.stroke();
+  // creel strap, belt with brass buckle, pocket flap, brass buttons
+  c.strokeStyle = '#5c3d1e'; c.lineWidth = 5;
+  c.beginPath(); c.moveTo(lean - 10, -104); c.lineTo(lean + 12, -64); c.stroke();
+  c.fillStyle = '#4a3018'; c.fillRect(lean - 14, -66, 29, 7);
+  c.strokeStyle = GOLD; c.lineWidth = 2; rr(c, lean - 3, -65, 9, 5.4, 1.5); c.stroke();
+  c.fillStyle = 'rgba(0,0,0,0.22)'; rr(c, lean + 3, -56, 11, 9, 2); c.fill();
+  c.fillStyle = '#2e4a66'; rr(c, lean + 3, -58, 11, 4.4, 2); c.fill();
+  c.fillStyle = GOLD;
+  [-96, -86, -76].forEach((y) => { c.beginPath(); c.arc(lean + 11.5, y, 1.9, 0, 7); c.fill(); });
+  // rust scarf: wrap at the throat, tail lifting in the river breeze
+  const flutter = Math.sin(t * 2.6) * 3;
+  c.fillStyle = '#a34a32';
+  c.beginPath(); c.moveTo(lean - 8, -108); c.quadraticCurveTo(lean - 24, -102 + flutter, lean - 27, -90 + flutter * 1.6);
+  c.quadraticCurveTo(lean - 18, -92, lean - 10, -98); c.closePath(); c.fill();
+  c.fillStyle = '#b8553a'; c.beginPath(); c.ellipse(lean + 2, -107, 11, 5.4, 0.12, 0, 7); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.2)'; c.beginPath(); c.ellipse(lean - 1, -109, 7, 2.2, 0.12, 0, 7); c.fill();
+  // head in profile: shaded skin, ear, nose, brow, grey-flecked beard
+  const skinGrad = c.createRadialGradient(lean - 2, -128, 3, lean + 2, -121, 16);
+  skinGrad.addColorStop(0, '#f0c9a0'); skinGrad.addColorStop(1, '#cf9a6e');
+  c.fillStyle = skinGrad; c.beginPath(); c.arc(lean + 2, -121, 13.6, 0, 7); c.fill();
+  c.fillStyle = '#d9a87c'; c.beginPath(); c.ellipse(lean - 3, -120, 3.6, 4.6, 0, 0, 7); c.fill(); // ear
+  c.fillStyle = '#e6b98d'; // nose
+  c.beginPath(); c.moveTo(lean + 13, -124); c.lineTo(lean + 18.5, -119.5); c.lineTo(lean + 13, -117.5); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(214,120,90,0.4)'; c.beginPath(); c.arc(lean + 9, -116, 3.6, 0, 7); c.fill(); // weathered cheek
+  c.fillStyle = '#6e5a48'; // beard along the jaw, pointed at the chin
+  c.beginPath(); c.moveTo(lean - 6, -118);
+  c.quadraticCurveTo(lean - 7, -108, lean + 1, -104.5);
+  c.quadraticCurveTo(lean + 6, -102.5, lean + 10, -106);
+  c.quadraticCurveTo(lean + 15, -109, lean + 14.5, -115);
+  c.quadraticCurveTo(lean + 8, -112, lean + 2, -112.5);
+  c.quadraticCurveTo(lean - 4, -113, lean - 6, -118);
+  c.closePath(); c.fill();
+  c.beginPath(); c.ellipse(lean + 12.5, -114.5, 4.6, 2, 0.35, 0, 7); c.fill(); // moustache
+  c.strokeStyle = 'rgba(230,225,215,0.65)'; c.lineWidth = 1.3; // grey flecks
+  c.beginPath(); c.moveTo(lean + 1, -110); c.lineTo(lean + 3, -106); c.moveTo(lean + 7, -109); c.lineTo(lean + 9, -106); c.stroke();
+  c.fillStyle = '#20262e'; c.beginPath(); c.arc(lean + 9.5, -123.5, 1.8, 0, 7); c.fill(); // eye
+  c.strokeStyle = '#5c4632'; c.lineWidth = 2.2; // brow, squinting at the water
+  c.beginPath(); c.moveTo(lean + 5.5, -127.5); c.lineTo(lean + 12.5, -126.4); c.stroke();
+  // hat: shaded brim, domed crown, dark band, a teal feather tucked in
+  c.fillStyle = '#4a3018'; c.beginPath(); c.ellipse(lean + 2, -130.5, 24, 6, -0.05, 0, 7); c.fill(); // brim underside
+  const hatGrad = c.createLinearGradient(lean - 22, -140, lean + 24, -128);
+  hatGrad.addColorStop(0, '#a8703c'); hatGrad.addColorStop(0.6, '#8c5a2e'); hatGrad.addColorStop(1, '#6e4522');
+  c.fillStyle = hatGrad; c.beginPath(); c.ellipse(lean + 2, -132.5, 24, 6, -0.05, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(lean - 12, -133); c.quadraticCurveTo(lean - 11, -148, lean + 1, -148.5);
+  c.quadraticCurveTo(lean + 14, -148, lean + 15, -133); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,235,200,0.28)'; c.beginPath(); c.ellipse(lean - 4, -144, 7, 3, -0.35, 0, 7); c.fill();
+  c.fillStyle = '#3c2a16'; c.fillRect(lean - 12.5, -137.5, 28, 5.4); // band
+  c.strokeStyle = GOLD; c.lineWidth = 1.6; rr(c, lean + 8, -137, 6, 4.4, 1); c.stroke(); // band buckle
+  c.strokeStyle = '#2e8b74'; c.lineWidth = 3; // feather
+  c.beginPath(); c.moveTo(lean - 11, -136); c.quadraticCurveTo(lean - 20, -146, lean - 24, -152 + flutter * 0.5); c.stroke();
+  c.strokeStyle = 'rgba(46,139,116,0.6)'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(lean - 14, -140); c.lineTo(lean - 20, -138); c.moveTo(lean - 18, -145); c.lineTo(lean - 24, -143); c.stroke();
+  // two-segment arms to the rod grip: shaded far arm, lit near arm, rust cuffs
   const gripX = lean + 30, gripY = -96;
-  c.strokeStyle = '#37506b'; c.lineWidth = 10;
-  c.beginPath(); c.moveTo(lean, -100); c.lineTo(gripX, gripY); c.stroke();
-  c.beginPath(); c.moveTo(lean - 2, -92); c.lineTo(gripX - 12, gripY + 12); c.stroke();
-  c.fillStyle = '#e0b48c'; c.beginPath(); c.arc(gripX, gripY, 6, 0, 7); c.arc(gripX - 12, gripY + 12, 6, 0, 7); c.fill();
+  const arm = (sx, sy, ex, ey, hx, hy, cloth) => {
+    c.strokeStyle = cloth; c.lineWidth = 10.5;
+    c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(ex, ey, hx, hy); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.15)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(sx - 2, sy - 3); c.quadraticCurveTo(ex - 2, ey - 3, hx - 3, hy - 3); c.stroke();
+    c.strokeStyle = '#a34a32'; c.lineWidth = 6; // cuff
+    c.beginPath(); c.moveTo(hx - (hx - ex) * 0.22, hy - (hy - ey) * 0.22); c.lineTo(hx - (hx - ex) * 0.08, hy - (hy - ey) * 0.08); c.stroke();
+  };
+  arm(lean - 3, -100, lean + 6, -82, gripX - 12, gripY + 12, '#2c465f'); // far arm, lower hand
+  arm(lean + 7, -102, lean + 20, -86, gripX, gripY, '#40607f'); // near arm, top hand
+  const hand = (hx, hy) => {
+    c.fillStyle = '#e2b088'; c.beginPath(); c.arc(hx, hy, 6, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(120,75,45,0.7)'; c.lineWidth = 1.4; // curled fingers on the grip
+    [-3.4, 0, 3.4].forEach((o) => { c.beginPath(); c.arc(hx + o, hy + 1, 2.6, 0.3, 2.6); c.stroke(); });
+  };
+  hand(gripX - 12, gripY + 12); hand(gripX, gripY);
   c.restore();
   // rod: a bending quadratic to the tip the line leaves from
   const grip = { x: ax + lean + 30, y: ay - 96 };
@@ -411,7 +513,8 @@ function drawLedgerPanel(c, g) {
     const done = g.ledger.contractsPaid.has(contract.id);
     const prog = Math.min(contractProgress(contract, g.ledger), contract.n);
     text(c, `${done ? '✓' : '○'} ${contract.text}`, x + 16, cy + 20 + i * 19, { size: 12.8, color: done ? '#7fc97f' : '#e6edf5', font: sans });
-    text(c, done ? `+${contract.reward}` : `${prog}/${contract.n}`, x + w - 14, cy + 20 + i * 19, { size: 12.8, align: 'right', color: done ? '#7fc97f' : '#9fb2c8', font: sans });
+    // right padding inside the panel edge so progress (0/200) never kisses the border
+    text(c, done ? `+${contract.reward}` : `${prog}/${contract.n}`, x + w - 24, cy + 20 + i * 19, { size: 12.8, align: 'right', color: done ? '#7fc97f' : '#9fb2c8', font: sans });
   });
 }
 
@@ -435,7 +538,15 @@ function drawBottomBar(c, g, t) {
     caught: 'stamped into the ledger!',
   };
   text(c, hints[g.phase] || hints.aim, 30, H - 48, { size: 15.5, font: sans });
-  text(c, `${g.rod.name} · bait: ${g.bait.icon} ${g.bait.name} · spot ${SPOTS.indexOf(g.spot) + 1}/8 ${g.spot.name} — ${g.spot.blurb}`, 30, H - 24, { size: 13.5, color: '#9fb2c8', font: sans });
+  text(c, `${g.rod.name} · bait: ${g.bait.icon} ${g.bait.name} · spot ${SPOTS.indexOf(g.spot) + 1}/${SPOTS.length} ${g.spot.name}`, 30, H - 24, { size: 13.5, color: '#9fb2c8', font: sans });
+  // compact volume ledger, always on the cover frame: how much of the game is logged/owned
+  const volume = `Species ${g.ledger.speciesSeen.size}/${SPECIES.length} · Bait ${g.ownedBaits.size}/${BAITS.length} · Rod ${g.ownedRods.size}/${RODS.length}`;
+  c.font = `700 13.5px ${sans}`;
+  const vw = c.measureText(volume).width;
+  rr(c, 950 - vw - 22, H - 42, vw + 22, 26, 13);
+  c.fillStyle = 'rgba(244,197,66,0.14)'; c.fill();
+  c.strokeStyle = 'rgba(244,197,66,0.45)'; c.lineWidth = 1.3; c.stroke();
+  text(c, volume, 939, H - 24, { size: 13.5, bold: true, align: 'right', color: GOLD, font: sans });
   if (g.phase === 'charging') {
     meter(c, 380, H - 128, 420, g.power, g.power > 0.78 ? GOLD : '#5aa7e8', `CAST POWER ${Math.round(g.power * 100)}%`);
     c.fillStyle = 'rgba(244,197,66,0.5)'; c.fillRect(380 + 420 * 0.78, H - 128, 420 * 0.22, 17);
